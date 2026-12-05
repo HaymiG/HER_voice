@@ -51,13 +51,13 @@ Every survivor page carries a Quick exit button and the emergency numbers.
 | Audit log | /staff/audit | Read-only record of staff actions |
 | Admin | /staff/admin | Edit the law library and the service directory |
 
-### Telegram (optional)
+### Telegram 
 
 backend/app/telegram_bot.py contains "Find help near me" handlers for a Telegram bot. It is an optional runner, not a full bot yet.
 
 ## How it is built
 
-  Browser                         Telegram (optional)
+  Browser                         Telegram 
      |                                   |
      v                                   v
   web/  Next.js app  ---- HTTPS ---->  backend/  FastAPI
