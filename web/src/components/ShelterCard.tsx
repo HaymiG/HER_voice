@@ -23,6 +23,10 @@ function formatDate(iso: string, lang: "en" | "am") {
   }).format(d);
 }
 
+// A number is only offered for calling when the entry is confirmed. Sample entries and anything
+// still marked VERIFY never become a "Tap to call" button: a survivor must not dial a placeholder (PDR 11.3).
+const callable = (s: Service) => (!s.sample && s.phone && !/verify/i.test(s.phone) ? s.phone : null);
+
 // One directory entry (PDR FR-07) with the one-tap failed-referral report (PDR FR-08).
 export default function ShelterCard({ service }: { service: Service }) {
   const { t, lang } = useLanguage();
@@ -74,16 +78,16 @@ export default function ShelterCard({ service }: { service: Service }) {
         </li>
       </ul>
 
-      {service.phone ? (
+      {callable(service) ? (
         <a
-          href={`tel:${service.phone}`}
+          href={`tel:${callable(service)}`}
           className="flex min-h-14 items-center justify-between gap-3 rounded bg-primary px-4 font-semibold text-on-primary transition-colors hover:bg-primary-hover"
         >
           <span className="flex items-center gap-2">
             <Phone size={20} aria-hidden="true" />
             {t("tap_to_call")}
           </span>
-          <span className="text-lg tracking-wide">{service.phone}</span>
+          <span className="text-lg tracking-wide">{callable(service)}</span>
         </a>
       ) : (
         <p className="flex min-h-14 items-center gap-2 rounded border border-dashed border-outline px-4 text-ink-soft">
@@ -142,10 +146,10 @@ export default function ShelterCard({ service }: { service: Service }) {
                       <p className="text-sm text-ink-soft">
                         {t(`status_${next.status}` as TextKey)} · {next.hours} · {t(`town_${next.town}` as TextKey)}
                       </p>
-                      {next.phone && (
-                        <a href={`tel:${next.phone}`} className="mt-2 inline-flex items-center gap-2 font-semibold text-primary">
+                      {callable(next) && (
+                        <a href={`tel:${callable(next)}`} className="mt-2 inline-flex items-center gap-2 font-semibold text-primary">
                           <Phone size={16} aria-hidden="true" />
-                          {next.phone}
+                          {callable(next)}
                         </a>
                       )}
                     </div>

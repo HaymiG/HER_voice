@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useLanguage } from "@/i18n/LanguageProvider";
-import { sendMessage, type MessageResponse } from "@/api/client";
+import { isTimeout, sendMessage, type MessageResponse } from "@/api/client";
 import { getSessionId, setSessionId } from "@/lib/session";
 import { getSettings } from "@/lib/settings";
 import LanguageSwitch from "@/components/LanguageSwitch";
@@ -15,7 +15,7 @@ import { BotAvatar, UserAvatar } from "@/components/chat/Avatar";
 type ChatItem =
   | { id: string; at: number; kind: "user"; text: string }
   | { id: string; at: number; kind: "reply"; response: MessageResponse }
-  | { id: string; at: number; kind: "error" };
+  | { id: string; at: number; kind: "error"; slow: boolean };
 
 // Chat (PDR 6.1), laid out like a messaging app: the assistant on the left, her on the right.
 // Messages and their times live in memory only: nothing is written to browser storage,
@@ -45,8 +45,9 @@ export default function ChatPage() {
       const response = await sendMessage(getSessionId(), text, lang, getSettings().retentionHours);
       setSessionId(response.session_id);
       setItems((prev) => [...prev, { id: newId(), at: Date.now(), kind: "reply", response }]);
-    } catch {
-      setItems((prev) => [...prev, { id: newId(), at: Date.now(), kind: "error" }]);
+    } catch (e) {
+      // "slow" means the server did not answer in time: she is told so, and pointed to the numbers at the top.
+      setItems((prev) => [...prev, { id: newId(), at: Date.now(), kind: "error", slow: isTimeout(e) }]);
     } finally {
       setWaiting(false);
     }
@@ -109,7 +110,7 @@ export default function ChatPage() {
           if (item.kind === "error") {
             return (
               <p key={item.id} role="alert" className="message-in rounded-2xl border border-primary bg-[#fbece6] p-4 text-ink">
-                {t("chat_error")}
+                {t(item.slow ? "chat_slow" : "chat_error")}
               </p>
             );
           }

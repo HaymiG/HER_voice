@@ -26,6 +26,15 @@ export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE ?? "https://her-voice-i3zg.onrender.com";
 export const USE_MOCKS = API_BASE === "";
 
+// Every backend call has a time limit, so a slow or stuck server never leaves her waiting with no answer.
+// A request that runs out of time throws an error named "TimeoutError".
+const DEFAULT_TIMEOUT_MS = 30_000;
+const MESSAGE_TIMEOUT_MS = 60_000; // the chat reply is written by an AI model, and a sleeping server needs time to wake
+function timedFetch(url: string, init: RequestInit = {}, ms = DEFAULT_TIMEOUT_MS): Promise<Response> {
+  return fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+}
+export const isTimeout = (e: unknown) => e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError");
+
 export type DangerLevel = "low" | "medium" | "high";
 export type ReplyOption = "know_rights" | "find_shelter" | "legal_volunteer" | "get_help";
 
@@ -53,7 +62,7 @@ export async function sendMessage(
 ): Promise<MessageResponse> {
   if (USE_MOCKS) return mockSendMessage(sessionId, text, lang);
 
-  const res = await fetch(`${API_BASE}/message`, {
+  const res = await timedFetch(`${API_BASE}/message`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -63,7 +72,7 @@ export async function sendMessage(
       language: lang,
       delete_after_hours: deleteAfterHours, // her choice in Settings (PDR FR-14)
     }),
-  });
+  }, MESSAGE_TIMEOUT_MS);
   if (!res.ok) throw new Error(`POST /message failed: ${res.status}`);
   return res.json();
 }
@@ -93,7 +102,7 @@ export type Service = {
 
 export async function getServices(lang: "en" | "am"): Promise<Service[]> {
   if (USE_MOCKS) return mockGetServices(lang);
-  const res = await fetch(`${API_BASE}/shelters?language=${lang}`);
+  const res = await timedFetch(`${API_BASE}/shelters?language=${lang}`);
   if (!res.ok) throw new Error(`GET /shelters failed: ${res.status}`);
   return (await res.json()).results;
 }
@@ -106,7 +115,7 @@ export async function reportReferralFailure(
   lang: "en" | "am",
 ): Promise<Service | null> {
   if (USE_MOCKS) return mockReportFailure(service, lang);
-  const res = await fetch(`${API_BASE}/referral-failure`, {
+  const res = await timedFetch(`${API_BASE}/referral-failure`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ region: service.town, service_type: service.type, reason, language: lang }),
@@ -127,7 +136,7 @@ export type Handoff = { consent_id: string; case_id: string; status: HandoffStat
 export async function shareWithVolunteer(sessionId: string | null, fields: SharedFields): Promise<Handoff> {
   if (USE_MOCKS) return mockShare(fields);
   const post = async (path: string, body: unknown) => {
-    const res = await fetch(`${API_BASE}${path}`, {
+    const res = await timedFetch(`${API_BASE}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -147,14 +156,14 @@ export async function shareWithVolunteer(sessionId: string | null, fields: Share
 // TODO(backend): these two endpoints are not in PDR section 9 yet. Agree the paths with the backend team.
 export async function getHandoffStatus(caseId: string): Promise<HandoffStatus> {
   if (USE_MOCKS) return mockGetHandoffStatus(caseId);
-  const res = await fetch(`${API_BASE}/handoff/${encodeURIComponent(caseId)}/status`);
+  const res = await timedFetch(`${API_BASE}/handoff/${encodeURIComponent(caseId)}/status`);
   if (!res.ok) throw new Error(`GET handoff status failed: ${res.status}`);
   return (await res.json()).status;
 }
 
 export async function revokeConsent(consentId: string): Promise<void> {
   if (USE_MOCKS) return mockRevoke(consentId);
-  const res = await fetch(`${API_BASE}/consent/${encodeURIComponent(consentId)}/revoke`, { method: "POST" });
+  const res = await timedFetch(`${API_BASE}/consent/${encodeURIComponent(consentId)}/revoke`, { method: "POST" });
   if (!res.ok) throw new Error(`POST consent revoke failed: ${res.status}`);
 }
 
@@ -198,7 +207,7 @@ export type CaseActivity = {
 
 export async function getCases(): Promise<Case[]> {
   if (USE_MOCKS) return mockGetCases();
-  const res = await fetch(`${API_BASE}/cases`, { headers: staffHeaders() });
+  const res = await timedFetch(`${API_BASE}/cases`, { headers: staffHeaders() });
   if (!res.ok) throw new Error(`GET /cases failed: ${res.status}`);
   return (await res.json()).cases;
 }
@@ -206,7 +215,7 @@ export async function getCases(): Promise<Case[]> {
 // Opening a case is itself logged by the backend (PDR NFR-06). Returns null when it no longer exists.
 export async function getCase(caseId: string): Promise<Case | null> {
   if (USE_MOCKS) return mockGetCase(caseId);
-  const res = await fetch(`${API_BASE}/cases/${encodeURIComponent(caseId)}`, { headers: staffHeaders() });
+  const res = await timedFetch(`${API_BASE}/cases/${encodeURIComponent(caseId)}`, { headers: staffHeaders() });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`GET /cases/{id} failed: ${res.status}`);
   return res.json();
@@ -215,7 +224,7 @@ export async function getCase(caseId: string): Promise<Case | null> {
 // PATCH /cases/{id}: accept, decline or refer. The backend writes the audit log entry.
 export async function updateCase(caseId: string, action: CaseAction, note = ""): Promise<Case> {
   if (USE_MOCKS) return mockUpdateCase(caseId, action, note);
-  const res = await fetch(`${API_BASE}/cases/${encodeURIComponent(caseId)}`, {
+  const res = await timedFetch(`${API_BASE}/cases/${encodeURIComponent(caseId)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...staffHeaders() },
     body: JSON.stringify({ action, note }),
@@ -257,7 +266,7 @@ export function applyMinGroup(data: Insights): Insights {
 
 export async function getInsights(lang: "en" | "am"): Promise<Insights> {
   if (USE_MOCKS) return applyMinGroup(await mockGetInsights(lang));
-  const res = await fetch(`${API_BASE}/insights?language=${lang}`, { headers: staffHeaders() });
+  const res = await timedFetch(`${API_BASE}/insights?language=${lang}`, { headers: staffHeaders() });
   if (!res.ok) throw new Error(`GET /insights failed: ${res.status}`);
   return applyMinGroup(await res.json());
 }
@@ -276,7 +285,7 @@ export type AuditEntry = {
 // TODO(backend): this endpoint is not in PDR section 9 yet. Agree the path with the backend team.
 export async function getAuditLog(): Promise<AuditEntry[]> {
   if (USE_MOCKS) return mockGetAuditLog();
-  const res = await fetch(`${API_BASE}/audit-log`, { headers: staffHeaders() });
+  const res = await timedFetch(`${API_BASE}/audit-log`, { headers: staffHeaders() });
   if (!res.ok) throw new Error(`GET /audit-log failed: ${res.status}`);
   return (await res.json()).entries;
 }
@@ -313,7 +322,7 @@ export type LawEntry = {
 };
 
 async function adminRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await timedFetch(`${API_BASE}${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...staffHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -346,7 +355,7 @@ export async function getRights(topic: RightsTopic | null, text: string, lang: "
   if (USE_MOCKS) return mockGetRights(topic, lang);
   const query = new URLSearchParams({ language: lang, text });
   if (topic) query.set("case_type", topic);
-  const res = await fetch(`${API_BASE}/rights?${query}`);
+  const res = await timedFetch(`${API_BASE}/rights?${query}`);
   if (!res.ok) throw new Error(`GET /rights failed: ${res.status}`);
   return res.json();
 }
@@ -365,7 +374,7 @@ function staffHeaders(): Record<string, string> {
 export async function staffLogin(email: string, password: string): Promise<StaffSession> {
   // MOCK ONLY: accepts anything. There are no real accounts and no real data behind it.
   if (USE_MOCKS) return { token: "demo-token", name: "Demo responder", role: "admin" };
-  const res = await fetch(`${API_BASE}/auth/login`, {
+  const res = await timedFetch(`${API_BASE}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
