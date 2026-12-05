@@ -384,5 +384,6 @@
   "safety_hint": "Tap a card to turn it over.",
   "chat_status": "Guided assistant, not a person",
   "chat_today": "Today",
-  "chat_assistant": "Yesua Demtse"
+  "chat_assistant": "Yesua Demtse",
+  "chat_slow": "The reply is taking too long, so we stopped waiting. Please try again in a moment. If you are in danger now, call one of the numbers at the top of the page."
 }
